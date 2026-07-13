@@ -1,0 +1,78 @@
+# === Custom Python Modules ===
+# Keep Python system without broken dependencies or conflicts
+
+export MODULES_HOME="$HOME/python-modules"
+
+# Get current python interpreter (prefer $PYTHON, else `which python`)
+_py() {
+    echo "${PYTHON:-python}"
+}
+
+# Get active Python version X.Y (dynamic, safe for conda)
+_pyver() {
+    $(_py) -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"
+}
+
+# Build the full module path for the current Python version
+_modpath() {
+    local module=$1
+    local py_ver=$(_pyver)
+    echo "$MODULES_HOME/$module/lib/python${py_ver}/site-packages"
+}
+
+# === Load module into PYTHONPATH ===
+load() {
+    local modpath=$(_modpath "$1")
+
+    if [ -d "$modpath" ]; then
+        export PYTHONPATH="$modpath:${PYTHONPATH:-}"
+        echo "Loaded module: $1 ($( _pyver )) → $modpath"
+    else
+        echo "Module '$1' not found at $modpath"
+    fi
+}
+
+# === Unload module ===
+unload() {
+    local modroot="$MODULES_HOME/$1"
+    export PYTHONPATH=$(echo "$PYTHONPATH" | tr ':' '\n' | grep -v "$modroot" | paste -sd:)
+    echo "Unloaded module: $1"
+}
+
+# === List available modules ===
+listmodules() {
+    echo "Available modules in $MODULES_HOME:"
+    ls -1 "$MODULES_HOME"
+}
+
+# === Install package(s) into a given module ===
+install_module() {
+    local module=$1
+    shift
+
+    local modpath=$(_modpath "$module")
+
+    mkdir -p "$modpath"
+
+    echo "Installing into module '$module' at:"
+    echo "  $modpath"
+    echo "Using Python: $(_py) (version $(_pyver))"
+    echo
+
+    # Always invoke pip corresponding to the active python
+    $(_py) -m pip install --upgrade --target="$modpath" "$@"
+}
+
+# === Inspect installed packages inside a module ===
+inspect_module() {
+    local module=$1
+    local modpath=$(_modpath "$module")
+
+    if [ ! -d "$modpath" ]; then
+        echo "Module '$module' not found for Python $(_pyver)"
+        return
+    fi
+
+    echo "Contents of module '$module' (Python $(_pyver)):"
+    ls -1 "$modpath"
+}
